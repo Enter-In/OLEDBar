@@ -40,6 +40,8 @@ add_library(oledbar_core STATIC
     src/core/dim_state_machine.cpp
     src/core/hotkey.h
     src/core/hotkey.cpp
+    src/core/i18n.h
+    src/core/i18n.cpp
     src/core/version.h
     src/core/version.cpp
     src/core/update_check.h
@@ -53,6 +55,8 @@ oledbar_configure_target(oledbar_core)
 add_library(oledbar_platform STATIC
     src/platform/log.h
     src/platform/log.cpp
+    src/platform/locale.h
+    src/platform/locale.cpp
     src/platform/http_client.h
     src/platform/http_client.cpp
     src/platform/update_checker.h
@@ -105,6 +109,7 @@ if(OLEDBAR_BUILD_TESTS)
     add_executable(core_tests
         tests/core_tests/dim_state_machine_test.cpp
         tests/core_tests/hotkey_test.cpp
+        tests/core_tests/i18n_test.cpp
         tests/core_tests/settings_test.cpp
         tests/core_tests/version_test.cpp
         tests/core_tests/update_check_test.cpp)

@@ -10,6 +10,7 @@
 
 #include "app/dialog_util.h"
 #include "app/resource.h"
+#include "core/i18n.h"
 #include "platform/log.h"
 #include "version.h"
 
@@ -21,67 +22,75 @@ constexpr wchar_t kRepositoryUrl[] = L"https://github.com/midimaxi-dev/OLEDbar";
 constexpr wchar_t kReleasesUrl[] = L"https://github.com/midimaxi-dev/OLEDbar/releases/latest";
 constexpr std::array kLinkUrls{kWebsiteUrl, kRepositoryUrl, kReleasesUrl};
 
-void OpenUrl(HWND owner, const wchar_t* url) {
+void OpenUrl(HWND owner, Language language, const wchar_t* url) {
     const auto result = reinterpret_cast<INT_PTR>(ShellExecuteW(owner, L"open", url, nullptr, nullptr, SW_SHOWNORMAL));
     if (result <= 32) {
         log::Info(L"Could not open {} (ShellExecute result {})", url, result);
-        const auto text = std::format(L"Windows could not open your browser. You can visit {} manually.", url);
+        const std::wstring text = Format(language, StringId::BrowserOpenFailed, url);
         MessageBoxW(owner, text.c_str(), L"OLEDbar", MB_OK | MB_ICONWARNING);
     }
 }
 
-std::wstring StatusText(bool checking, const std::optional<UpdateCheckResult>& result) {
+std::wstring LinksText(Language language) {
+    return std::format(L"<a id=\"website\">{}</a>    <a id=\"github\">{}</a>    <a id=\"releases\">{}</a>",
+                       Text(language, StringId::AboutLinkWebsite), Text(language, StringId::AboutLinkGitHub),
+                       Text(language, StringId::AboutLinkReleases));
+}
+
+std::wstring StatusText(Language language, bool checking, const std::optional<UpdateCheckResult>& result) {
     if (checking) {
-        return L"Checking for updates...";
+        return Text(language, StringId::UpdateChecking);
     }
     if (!result) {
-        return L"Check manually for the latest stable release.";
+        return Text(language, StringId::UpdateManual);
     }
     switch (result->outcome) {
     case UpdateOutcome::Available:
     case UpdateOutcome::UpToDate:
     case UpdateOutcome::NewerThanRelease: {
         if (!result->latest) {
-            return L"Could not read the release version. See the log.";
+            return Text(language, StringId::UpdateUnreadableVersion);
         }
         const Version& version = *result->latest;
         const auto text = std::format(L"{}.{}.{}", version.major, version.minor, version.patch);
         if (result->outcome == UpdateOutcome::Available) {
-            return std::format(L"OLEDbar {} is available.", text);
+            return Format(language, StringId::UpdateAvailable, text);
         }
         if (result->outcome == UpdateOutcome::NewerThanRelease) {
-            return std::format(L"This version is newer than the latest release ({}).", text);
+            return Format(language, StringId::UpdateNewerThanRelease, text);
         }
-        return L"You have the latest version.";
+        return Text(language, StringId::UpdateLatest);
     }
     case UpdateOutcome::ConnectionError:
-        return L"Could not connect to GitHub. Check your connection, proxy or firewall.";
+        return Text(language, StringId::UpdateConnectionError);
     case UpdateOutcome::HttpError:
         if (result->httpStatus == 429) {
-            return L"GitHub's rate limit was reached. Please try again later.";
+            return Text(language, StringId::UpdateRateLimited);
         }
         if (result->httpStatus == 403) {
-            return L"GitHub denied the request (HTTP 403). It may be rate-limited.";
+            return Text(language, StringId::UpdateForbidden);
         }
-        return std::format(L"GitHub returned HTTP {}. Please try again later.", result->httpStatus);
+        return Format(language, StringId::UpdateHttpError, result->httpStatus);
     case UpdateOutcome::InvalidRelease:
-        return L"GitHub returned an unrecognized release version. See Releases.";
+        return Text(language, StringId::UpdateInvalidRelease);
     case UpdateOutcome::ResponseTooLarge:
-        return L"GitHub's response was too large. See Releases.";
+        return Text(language, StringId::UpdateResponseTooLarge);
     case UpdateOutcome::InternalError:
-        return L"The update check could not be completed. See the log.";
+        return Text(language, StringId::UpdateInternalError);
     }
-    return L"The update check could not be completed. See the log.";
+    return Text(language, StringId::UpdateInternalError);
 }
 
 }  // namespace
 
 bool AboutDialog::Show(HINSTANCE instance, HWND owner, bool checking, const std::optional<UpdateCheckResult>& result,
-                       std::function<void()> checkForUpdates) {
+                       Language language, std::function<void()> checkForUpdates) {
     checking_ = checking;
     result_ = result;
+    language_ = language;
     checkForUpdates_ = std::move(checkForUpdates);
     if (hwnd_) {
+        ApplyText();
         UpdateControls();
         ShowWindow(hwnd_, SW_RESTORE);
         SetForegroundWindow(hwnd_);
@@ -119,6 +128,12 @@ void AboutDialog::SetResult(const UpdateCheckResult& result) {
     }
 }
 
+void AboutDialog::SetLanguage(Language language) {
+    language_ = language;
+    ApplyText();
+    UpdateControls();
+}
+
 INT_PTR CALLBACK AboutDialog::DialogProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
     if (message == WM_INITDIALOG) {
         reinterpret_cast<AboutDialog*>(lParam)->hwnd_ = hwnd;
@@ -133,6 +148,7 @@ INT_PTR AboutDialog::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     case WM_INITDIALOG:
         SetAppDialogIcons(hwnd_, smallIcon_, largeIcon_);
         SetDlgItemTextW(hwnd_, IDC_ABOUT_VERSION, L"OLEDbar " OLEDBAR_VERSION_WSTRING);
+        ApplyText();
         UpdateControls();
         return TRUE;
 
@@ -141,7 +157,7 @@ INT_PTR AboutDialog::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         if (header && header->idFrom == IDC_ABOUT_LINKS && (header->code == NM_CLICK || header->code == NM_RETURN)) {
             const auto* link = reinterpret_cast<const NMLINK*>(lParam);
             if (link->item.iLink >= 0 && static_cast<size_t>(link->item.iLink) < kLinkUrls.size()) {
-                OpenUrl(hwnd_, kLinkUrls[static_cast<size_t>(link->item.iLink)]);
+                OpenUrl(hwnd_, language_, kLinkUrls[static_cast<size_t>(link->item.iLink)]);
             }
             return TRUE;
         }
@@ -158,7 +174,7 @@ INT_PTR AboutDialog::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         case IDC_OPEN_RELEASE:
             if (HIWORD(wParam) == BN_CLICKED && result_ && result_->outcome == UpdateOutcome::Available &&
                 result_->latest) {
-                OpenUrl(hwnd_, kReleasesUrl);
+                OpenUrl(hwnd_, language_, kReleasesUrl);
             }
             return TRUE;
         case IDCANCEL:
@@ -183,8 +199,29 @@ INT_PTR AboutDialog::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     }
 }
 
+void AboutDialog::ApplyText() {
+    if (!hwnd_) {
+        return;
+    }
+    const auto set = [this](int id, StringId stringId) {
+        SetDlgItemTextW(hwnd_, id, Text(language_, stringId));
+    };
+
+    SetWindowTextW(hwnd_, Text(language_, StringId::AboutCaption));
+    set(IDC_ABOUT_DESCRIPTION, StringId::AboutDescription);
+    set(IDC_ABOUT_LICENSE, StringId::AboutLicense);
+    set(IDC_GROUP_UPDATES, StringId::GroupUpdates);
+    set(IDC_CHECK_UPDATES, StringId::ButtonCheckUpdates);
+    set(IDC_OPEN_RELEASE, StringId::ButtonDownload);
+    set(IDCANCEL, StringId::ButtonClose);
+
+    const std::wstring links = LinksText(language_);
+    SetDlgItemTextW(hwnd_, IDC_ABOUT_LINKS, links.c_str());
+}
+
 void AboutDialog::UpdateControls() {
-    SetDlgItemTextW(hwnd_, IDC_UPDATE_STATUS, StatusText(checking_, result_).c_str());
+    const std::wstring status = StatusText(language_, checking_, result_);
+    SetDlgItemTextW(hwnd_, IDC_UPDATE_STATUS, status.c_str());
     EnableWindow(GetDlgItem(hwnd_, IDC_CHECK_UPDATES), !checking_);
     const bool available = !checking_ && result_ && result_->outcome == UpdateOutcome::Available && result_->latest;
     ShowWindow(GetDlgItem(hwnd_, IDC_OPEN_RELEASE), available ? SW_SHOW : SW_HIDE);

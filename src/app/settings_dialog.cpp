@@ -13,6 +13,7 @@
 
 #include "app/dialog_util.h"
 #include "app/resource.h"
+#include "core/i18n.h"
 #include "version.h"
 
 namespace dimmer {
@@ -63,10 +64,10 @@ bool GetCheck(HWND dialog, int id) {
     return IsDlgButtonChecked(dialog, id) == BST_CHECKED;
 }
 
-void ShowFieldError(HWND edit, const std::wstring& text) {
+void ShowFieldError(HWND edit, Language language, const std::wstring& text) {
     EDITBALLOONTIP tip{};
     tip.cbStruct = sizeof(tip);
-    tip.pszTitle = L"Invalid value";
+    tip.pszTitle = Text(language, StringId::ErrorInvalidValue);
     tip.pszText = text.c_str();
     tip.ttiIcon = TTI_WARNING;
     SendMessageW(edit, EM_SHOWBALLOONTIP, 0, reinterpret_cast<LPARAM>(&tip));
@@ -98,7 +99,8 @@ Hotkey GetHotkeyControl(HWND dialog, int id) {
 
 }  // namespace
 
-bool SettingsDialog::Show(HINSTANCE instance, const Settings& settings, bool runAtStartup, Callbacks callbacks) {
+bool SettingsDialog::Show(HINSTANCE instance, const Settings& settings, bool runAtStartup, Language systemLanguage,
+                          Callbacks callbacks) {
     if (hwnd_) {
         ShowWindow(hwnd_, SW_RESTORE);
         SetForegroundWindow(hwnd_);
@@ -107,6 +109,9 @@ bool SettingsDialog::Show(HINSTANCE instance, const Settings& settings, bool run
     callbacks_ = std::move(callbacks);
     pending_ = settings;
     pendingRunAtStartup_ = runAtStartup;
+    systemLanguage_ = systemLanguage;
+    savedPreference_ = settings.language;
+    language_ = ResolveLanguage(settings.language, systemLanguage_);
     CreateDialogParamW(instance, MAKEINTRESOURCEW(IDD_SETTINGS), nullptr, &SettingsDialog::DialogProc,
                        reinterpret_cast<LPARAM>(this));
     if (!hwnd_) {
@@ -121,6 +126,18 @@ void SettingsDialog::Close() {
     if (hwnd_) {
         DestroyWindow(hwnd_);
     }
+}
+
+void SettingsDialog::SetLanguage(Language language) {
+    language_ = language;
+    ApplyText();
+}
+
+void SettingsDialog::SetLanguagePreference(LanguagePreference preference) {
+    savedPreference_ = preference;
+    SelectLanguage(preference);
+    language_ = ResolveLanguage(preference, systemLanguage_);
+    ApplyText();
 }
 
 INT_PTR CALLBACK SettingsDialog::DialogProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -177,6 +194,7 @@ INT_PTR SettingsDialog::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam
             }
             return TRUE;
         case IDCANCEL:
+            RevertLanguage();
             Close();
             return TRUE;
         case IDC_APPLY:
@@ -184,6 +202,9 @@ INT_PTR SettingsDialog::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam
             return TRUE;
         case IDC_DEFAULTS:
             Load(Settings{}, GetCheck(hwnd_, IDC_RUN_AT_STARTUP));
+            if (callbacks_.languagePreview) {
+                callbacks_.languagePreview(LanguagePreference::System);
+            }
             return TRUE;
         case IDC_DESKTOP_ICONS_CLEAR:
             SetHotkeyControl(hwnd_, IDC_DESKTOP_ICONS_HOTKEY, Hotkey{});
@@ -192,6 +213,13 @@ INT_PTR SettingsDialog::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam
         case IDC_OPEN_FILE:
             if (callbacks_.openFile) {
                 callbacks_.openFile();
+            }
+            return TRUE;
+        case IDC_LANGUAGE_SYSTEM:
+        case IDC_LANGUAGE_ENGLISH:
+        case IDC_LANGUAGE_CHINESE:
+            if (HIWORD(wParam) == BN_CLICKED) {
+                PreviewLanguage(SelectedLanguage());
             }
             return TRUE;
         default:
@@ -231,8 +259,56 @@ void SettingsDialog::InitializeControls() {
     SendDlgItemMessageW(hwnd_, IDC_DESKTOP_ICONS_HOTKEY, HKM_SETRULES, HKCOMB_NONE | HKCOMB_S,
                         MAKELPARAM(HOTKEYF_CONTROL | HOTKEYF_ALT, 0));
 
-    SetDlgItemTextW(hwnd_, IDC_SETTINGS_ABOUT, L"OLEDbar " OLEDBAR_VERSION_WSTRING L"  <a id=\"about\">About</a>");
     SetAppDialogIcons(hwnd_, smallIcon_, largeIcon_);
+}
+
+void SettingsDialog::ApplyText() {
+    if (!hwnd_) {
+        return;
+    }
+    const auto set = [this](int id, StringId stringId) {
+        SetDlgItemTextW(hwnd_, id, Text(language_, stringId));
+    };
+
+    SetWindowTextW(hwnd_, Text(language_, StringId::SettingsCaption));
+
+    set(IDC_GROUP_DIMMING, StringId::GroupDimming);
+    set(IDC_LABEL_DIM_LEVEL, StringId::LabelDimLevel);
+    set(IDC_LABEL_IDLE, StringId::LabelIdle);
+    set(IDC_LABEL_REDIM, StringId::LabelRedim);
+    set(IDC_LABEL_FADE_OUT, StringId::LabelFadeToDim);
+    set(IDC_LABEL_FADE_IN, StringId::LabelFadeToWake);
+
+    set(IDC_GROUP_BEHAVIOR, StringId::GroupBehavior);
+    set(IDC_DIM_ALL_DISPLAYS, StringId::CheckDimAllDisplays);
+    set(IDC_WAKE_FOCUS, StringId::CheckWakeFocus);
+    set(IDC_WAKE_SHELL, StringId::CheckWakeShell);
+    set(IDC_HIDE_FULLSCREEN, StringId::CheckHideFullscreen);
+    set(IDC_EXCLUDE_CAPTURE, StringId::CheckExcludeCapture);
+    set(IDC_RUN_AT_STARTUP, StringId::CheckRunAtStartup);
+    set(IDC_DEBUG_LOG, StringId::CheckDebugLog);
+
+    set(IDC_GROUP_HOTKEY, StringId::GroupHotkey);
+    set(IDC_LABEL_TOGGLE_ICONS, StringId::LabelToggleIcons);
+    set(IDC_LABEL_HOTKEY_HINT, StringId::LabelHotkeyHint);
+    set(IDC_DESKTOP_ICONS_CLEAR, StringId::ButtonClear);
+
+    set(IDC_GROUP_LANGUAGE, StringId::GroupLanguage);
+    set(IDC_LANGUAGE_SYSTEM, StringId::LanguageSystem);
+    set(IDC_LANGUAGE_ENGLISH, StringId::LanguageEnglish);
+    set(IDC_LANGUAGE_CHINESE, StringId::LanguageChinese);
+
+    set(IDC_DEFAULTS, StringId::ButtonRestoreDefaults);
+    set(IDC_OPEN_FILE, StringId::ButtonOpenFile);
+    set(IDOK, StringId::ButtonOk);
+    set(IDCANCEL, StringId::ButtonCancel);
+    set(IDC_APPLY, StringId::ButtonApply);
+
+    const std::wstring about = std::format(L"OLEDbar {}  <a id=\"about\">{}</a>", OLEDBAR_VERSION_WSTRING,
+                                            Text(language_, StringId::LinkAbout));
+    SetDlgItemTextW(hwnd_, IDC_SETTINGS_ABOUT, about.c_str());
+
+    UpdateDimLabel();
 }
 
 void SettingsDialog::Load(const Settings& settings, bool runAtStartup) {
@@ -250,6 +326,8 @@ void SettingsDialog::Load(const Settings& settings, bool runAtStartup) {
     SetCheck(hwnd_, IDC_RUN_AT_STARTUP, runAtStartup);
     SetCheck(hwnd_, IDC_DEBUG_LOG, settings.debugLogging);
     SetHotkeyControl(hwnd_, IDC_DESKTOP_ICONS_HOTKEY, settings.toggleDesktopIconsHotkey);
+    SelectLanguage(settings.language);
+    ApplyText();
 }
 
 bool SettingsDialog::Read(Settings& settings, bool& runAtStartup) {
@@ -258,16 +336,17 @@ bool SettingsDialog::Read(Settings& settings, bool& runAtStartup) {
         const NumberField& field = kFields[i];
         const std::optional<double> value = GetNumber(hwnd_, field.edit);
         if (!value || *value < field.min || *value > field.max || (field.integer && std::floor(*value) != *value)) {
-            ShowFieldError(GetDlgItem(hwnd_, field.edit), std::format(L"Enter a {}number from {} to {}.",
-                                                                       field.integer ? L"whole " : L"", field.min,
-                                                                       field.max));
+            const std::wstring message =
+                field.integer ? Format(language_, StringId::ErrorWholeNumberRange, field.min, field.max)
+                              : Format(language_, StringId::ErrorNumberRange, field.min, field.max);
+            ShowFieldError(GetDlgItem(hwnd_, field.edit), language_, message);
             return false;
         }
         values[i] = *value;
     }
     const Hotkey hotkey = GetHotkeyControl(hwnd_, IDC_DESKTOP_ICONS_HOTKEY);
     if (!hotkey.IsValid()) {
-        MessageBoxW(hwnd_, L"The desktop icons shortcut needs Ctrl or Alt.", L"OLEDbar", MB_OK | MB_ICONWARNING);
+        MessageBoxW(hwnd_, Text(language_, StringId::ErrorHotkeyNeedsModifier), L"OLEDbar", MB_OK | MB_ICONWARNING);
         SetFocus(GetDlgItem(hwnd_, IDC_DESKTOP_ICONS_HOTKEY));
         return false;
     }
@@ -284,6 +363,7 @@ bool SettingsDialog::Read(Settings& settings, bool& runAtStartup) {
     settings.excludeFromCapture = GetCheck(hwnd_, IDC_EXCLUDE_CAPTURE);
     settings.debugLogging = GetCheck(hwnd_, IDC_DEBUG_LOG);
     settings.toggleDesktopIconsHotkey = hotkey;
+    settings.language = SelectedLanguage();
     runAtStartup = GetCheck(hwnd_, IDC_RUN_AT_STARTUP);
     return true;
 }
@@ -294,7 +374,13 @@ bool SettingsDialog::Apply() {
     if (!Read(settings, runAtStartup)) {
         return false;
     }
-    return !callbacks_.apply || callbacks_.apply(settings, runAtStartup);
+    if (callbacks_.apply && !callbacks_.apply(settings, runAtStartup)) {
+        return false;
+    }
+    savedPreference_ = settings.language;
+    language_ = ResolveLanguage(settings.language, systemLanguage_);
+    ApplyText();
+    return true;
 }
 
 void SettingsDialog::Step(int spinId, int delta) {
@@ -311,7 +397,51 @@ int SettingsDialog::DimLevel() const {
 }
 
 void SettingsDialog::UpdateDimLabel() {
-    SetDlgItemTextW(hwnd_, IDC_DIM_VALUE, std::format(L"{}% darker", DimLevel()).c_str());
+    const std::wstring value = Format(language_, StringId::DimValue, DimLevel());
+    SetDlgItemTextW(hwnd_, IDC_DIM_VALUE, value.c_str());
+}
+
+LanguagePreference SettingsDialog::SelectedLanguage() const {
+    if (!hwnd_) {
+        return LanguagePreference::System;
+    }
+    if (IsDlgButtonChecked(hwnd_, IDC_LANGUAGE_ENGLISH) == BST_CHECKED) {
+        return LanguagePreference::English;
+    }
+    if (IsDlgButtonChecked(hwnd_, IDC_LANGUAGE_CHINESE) == BST_CHECKED) {
+        return LanguagePreference::SimplifiedChinese;
+    }
+    return LanguagePreference::System;
+}
+
+void SettingsDialog::SelectLanguage(LanguagePreference preference) {
+    if (!hwnd_) {
+        return;
+    }
+    int id = IDC_LANGUAGE_SYSTEM;
+    if (preference == LanguagePreference::English) {
+        id = IDC_LANGUAGE_ENGLISH;
+    } else if (preference == LanguagePreference::SimplifiedChinese) {
+        id = IDC_LANGUAGE_CHINESE;
+    }
+    CheckRadioButton(hwnd_, IDC_LANGUAGE_SYSTEM, IDC_LANGUAGE_CHINESE, id);
+}
+
+void SettingsDialog::PreviewLanguage(LanguagePreference preference) {
+    language_ = ResolveLanguage(preference, systemLanguage_);
+    ApplyText();
+    if (callbacks_.languagePreview) {
+        callbacks_.languagePreview(preference);
+    }
+}
+
+void SettingsDialog::RevertLanguage() {
+    SelectLanguage(savedPreference_);
+    language_ = ResolveLanguage(savedPreference_, systemLanguage_);
+    ApplyText();
+    if (callbacks_.languagePreview) {
+        callbacks_.languagePreview(savedPreference_);
+    }
 }
 
 }  // namespace dimmer

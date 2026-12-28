@@ -17,7 +17,7 @@ constexpr const char* kKnownKeys[] = {
     "version",           "enabled",           "idleTimeoutSeconds", "redimDelaySeconds",
     "dimLevelPercent",   "fadeToDimMs",       "fadeToWakeMs",       "wakeOnTaskbarFocus",
     "wakeOnShellUi",     "dimAllDisplays",    "hideInFullscreen",   "excludeFromCapture", "logLevel",
-    "toggleDesktopIconsHotkey",
+    "toggleDesktopIconsHotkey", "language",
 };
 
 class Reader {
@@ -89,6 +89,21 @@ public:
             FormatHotkey(out)));
     }
 
+    void LanguageValue(const char* key, LanguagePreference& out) {
+        const auto it = json_.find(key);
+        if (it == json_.end()) {
+            return;
+        }
+        if (it->is_string()) {
+            if (const auto preference = ParseLanguagePreference(it->get<std::string>())) {
+                out = *preference;
+                return;
+            }
+        }
+        warnings_.push_back(std::format("'{}' must be \"system\", \"en\" or \"zh-Hans\"; using \"{}\"", key,
+                                        LanguagePreferenceKey(out)));
+    }
+
 private:
     const Json& json_;
     std::vector<std::string>& warnings_;
@@ -129,6 +144,7 @@ SettingsParseResult ParseSettings(std::string_view text) {
     read.Bool("excludeFromCapture", s.excludeFromCapture);
     read.LogLevel("logLevel", s.debugLogging);
     read.HotkeyValue("toggleDesktopIconsHotkey", s.toggleDesktopIconsHotkey);
+    read.LanguageValue("language", s.language);
 
     const auto version = json.find("version");
     if (version != json.end() && version->is_number_integer() && version->get<int>() > kSchemaVersion) {
@@ -162,6 +178,7 @@ std::string SerializeSettings(const Settings& s) {
     json["excludeFromCapture"] = s.excludeFromCapture;
     json["logLevel"] = s.debugLogging ? "debug" : "info";
     json["toggleDesktopIconsHotkey"] = FormatHotkey(s.toggleDesktopIconsHotkey);
+    json["language"] = LanguagePreferenceKey(s.language);
     return json.dump(2) + "\n";
 }
 

@@ -51,6 +51,14 @@ Adjust the dim level with a live preview, change delays and fade durations, or c
 
 Press **OK** or **Apply** to save; **Restore defaults** resets the controls. For advanced configuration, see [Settings file](#settings-file).
 
+## Language
+
+OLEDbar speaks English and Simplified Chinese. The **Language** group in the settings panel offers **System default**, **English** and **Simplified Chinese**. *System default* follows the display language of Windows, so a Chinese Windows shows the Chinese interface without any setup.
+
+Picking a language re-texts the open panel immediately, so you can see it before you commit. Press **OK** or **Apply** to keep it; **Cancel** puts the previous language back. The same choice is in the tray menu under **Language**, where it applies and is saved right away.
+
+The language covers the settings panel, the About window, the tray menu and tooltip, balloon notifications and error messages. Logs stay in English so they are easy to search.
+
 ## Version and updates
 
 Open **About** from the settings panel, or right-click the tray icon and choose **About OLEDbar...**, to see the running version. Select **Check for updates** to check GitHub for the latest stable release. If a newer version is available, **Download...** opens the Releases page in your browser.
@@ -145,6 +153,7 @@ Whenever OLEDbar starts, a notification tells you it is running and where to fin
 | Pause ▸ | For 15 minutes, for 1 hour, or until you resume. Shows **Resume** while paused |
 | Dim now | Dim immediately (useful for testing) |
 | Toggle desktop icons | Show or hide the desktop icons, like the desktop's *View → Show desktop icons*. Shows your shortcut, if set |
+| Language ▸ | System default, English or Simplified Chinese; applies and saves immediately |
 | Settings... | Open the settings panel |
 | Open log | Open `%LOCALAPPDATA%\OLEDbar\logs\oledbar.log` (state changes, taskbar, fullscreen, session, settings and update-check events) |
 | About OLEDbar... | Show the version and optionally check for updates |
@@ -169,6 +178,7 @@ The same settings are stored in `%LOCALAPPDATA%\OLEDbar\settings.json` (the pane
 | `excludeFromCapture` | `true` | Exclude the overlay from supported screenshots and screen sharing |
 | `logLevel` | `"info"` | `"debug"` also logs every foreground-window change and hover, for troubleshooting |
 | `toggleDesktopIconsHotkey` | `""` | Global shortcut that shows/hides desktop icons, e.g. `"Ctrl+Alt+D"`. Needs Ctrl or Alt; `""` turns it off. Works even while dimming is paused or disabled |
+| `language` | `"system"` | Interface language: `"system"` follows Windows, `"en"` is English, `"zh-Hans"` is Simplified Chinese. See [Language](#language) |
 
 If the shortcut is already taken by another app, OLEDbar tells you and leaves it unassigned; pick a different one.
 
@@ -206,7 +216,7 @@ This writes `OLEDbar-<version>-x64.zip`, `SHA256SUMS.txt` and, if [Inno Setup 6]
 ## Project layout
 
 ```
-src/core/        Pure C++: dimming state machine, settings, shortcuts and version/update parsing (no Windows headers, unit tested)
+src/core/        Pure C++: dimming state machine, settings, shortcuts, translation table and version/update parsing (no Windows headers, unit tested)
 src/platform/    Win32: overlay, input and shell events, settings, startup, desktop icons, HTTPS/update worker and logging
 src/app/         WinMain, tray icon, Settings and About dialogs (.rc), wiring (AppHost), manifest
 tests/           GoogleTest unit tests

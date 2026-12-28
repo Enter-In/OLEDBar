@@ -15,7 +15,9 @@
 #include <utility>
 #include <vector>
 
+#include "core/i18n.h"
 #include "platform/desktop_icons.h"
+#include "platform/locale.h"
 #include "platform/log.h"
 #include "platform/startup.h"
 #include "platform/win_util.h"
@@ -68,6 +70,9 @@ enum MenuCommand : UINT {
     kCmdOpenLog,
     kCmdAbout,
     kCmdExit,
+    kCmdLanguageSystem,
+    kCmdLanguageEnglish,
+    kCmdLanguageChinese,
 };
 
 bool DialogControlsReady() {
@@ -209,6 +214,7 @@ int AppHost::Run(HINSTANCE instance) {
 }
 
 bool AppHost::Initialize() {
+    systemLanguage_ = DetectSystemLanguage();
     WNDCLASSEXW windowClass{sizeof(windowClass)};
     windowClass.lpfnWndProc = &AppHost::WndProc;
     windowClass.hInstance = instance_;
@@ -280,10 +286,8 @@ bool AppHost::Initialize() {
     OnForeground(GetForegroundWindow());
     Sync();
     SetTimer(hwnd_, kTimerTrim, kTrimDelayMs, nullptr);
-    tray_.Notify(L"OLEDbar is running",
-                 std::format(L"The taskbar dims after {} s without mouse activity, even while hovered. Click the OLEDbar icon in "
-                             L"the system tray (it may be behind ^) for settings.",
-                             settings_.idleTimeoutSeconds),
+    tray_.Notify(Text(language_, StringId::NotifyRunningTitle),
+                 Format(language_, StringId::NotifyRunningBody, settings_.idleTimeoutSeconds),
                  false);
     return true;
 }
@@ -329,18 +333,20 @@ void AppHost::ReloadSettings(bool startup) {
 
     std::wstring text;
     if (!result.settings) {
-        text = startup ? L"settings.json has an error; using defaults." : L"settings.json has an error; keeping previous settings.";
+        text = startup ? Text(language_, StringId::NotifySettingsInvalidDefaults)
+                       : Text(language_, StringId::NotifySettingsInvalidKeep);
     }
     text += (text.empty() ? L"" : L" ") + result.messages.front();
     if (result.messages.size() > 1) {
-        text += std::format(L" (+{} more, see log)", result.messages.size() - 1);
+        text += Format(language_, StringId::NotifyMoreMessages, result.messages.size() - 1);
     }
-    tray_.Notify(L"OLEDbar settings", text, true);
+    tray_.Notify(Text(language_, StringId::NotifySettingsTitle), text, true);
 }
 
 void AppHost::ApplySettings(const Settings& settings) {
     settings_ = settings;
     log::SetDebugEnabled(settings_.debugLogging);
+    UpdateLanguage();
     UpdateTaskbarStates();
     UpdateOverlays();
     for (TaskbarDimmingState& state : taskbarStates_) {
@@ -358,20 +364,40 @@ void AppHost::ApplySettings(const Settings& settings) {
     UpdateHover();
     UpdateTray();
     if (!SetDesktopIconsHotkey(settings_.toggleDesktopIconsHotkey)) {
-        tray_.Notify(L"OLEDbar shortcut unavailable",
-                     std::format(L"{} is already used by another app. Choose a different shortcut in Settings.",
-                                 Widen(FormatHotkey(settings_.toggleDesktopIconsHotkey))),
+        tray_.Notify(Text(language_, StringId::NotifyShortcutTitle),
+                     Format(language_, StringId::NotifyShortcutBody,
+                            Widen(FormatHotkey(settings_.toggleDesktopIconsHotkey))),
                      true);
     }
     log::Info(L"Settings applied: enabled={} idle={}s redim={}s dim={}% fadeToDim={}ms fadeToWake={}ms "
               L"taskbarFocus={} shellUi={} dimAllDisplays={} hideInFullscreen={} excludeFromCapture={} logLevel={} "
-              L"desktopIconsHotkey=\"{}\"",
+              L"desktopIconsHotkey=\"{}\" language={}",
               settings_.enabled, settings_.idleTimeoutSeconds, settings_.redimDelaySeconds,
               settings_.dimLevelPercent, settings_.fadeToDimMs, settings_.fadeToWakeMs,
               settings_.wakeOnTaskbarFocus, settings_.wakeOnShellUi, settings_.dimAllDisplays, settings_.hideInFullscreen,
               settings_.excludeFromCapture, settings_.debugLogging ? L"debug" : L"info",
-              Widen(FormatHotkey(settings_.toggleDesktopIconsHotkey)));
+              Widen(FormatHotkey(settings_.toggleDesktopIconsHotkey)),
+              Widen(LanguagePreferenceKey(settings_.language)));
     Sync();
+}
+
+void AppHost::UpdateLanguage() {
+    language_ = ResolveLanguage(settings_.language, systemLanguage_);
+    // The radio buttons follow the preference that is actually in effect.
+    settingsDialog_.SetLanguagePreference(settings_.language);
+    aboutDialog_.SetLanguage(language_);
+}
+
+void AppHost::SetLanguagePreference(LanguagePreference preference) {
+    Settings settings = settings_;
+    settings.language = preference;
+    if (!settingsStore_.Save(settings)) {
+        log::Info(L"Saving settings failed ({})", GetLastError());
+        const std::wstring text = Format(language_, StringId::ErrorSaveSettings, settingsStore_.Path());
+        MessageBoxW(hwnd_, text.c_str(), L"OLEDbar", MB_OK | MB_ICONERROR);
+        return;
+    }
+    ApplySettings(settings);
 }
 
 bool AppHost::SetDesktopIconsHotkey(const Hotkey& hotkey) {
@@ -440,14 +466,15 @@ void AppHost::UpdateTray() {
     const bool active = pause_ == PauseMode::None && settings_.enabled;
     std::wstring tip;
     if (!settings_.enabled) {
-        tip = L"OLEDbar - off (right-click and choose Resume)";
+        tip = Text(language_, StringId::TipOff);
     } else if (pause_ == PauseMode::Timed) {
-        tip = std::format(L"OLEDbar - paused until {:02}:{:02}", pauseEnd_.wHour, pauseEnd_.wMinute);
+        tip = Format(language_, StringId::TipPausedUntil, TwoDigit(static_cast<int>(pauseEnd_.wHour)),
+                      TwoDigit(static_cast<int>(pauseEnd_.wMinute)));
     } else if (pause_ == PauseMode::UntilResumed) {
-        tip = L"OLEDbar - paused";
+        tip = Text(language_, StringId::TipPaused);
     } else {
-        tip = std::format(L"OLEDbar - dims to {}% after {}s", 100.0 - settings_.dimLevelPercent,
-                          settings_.idleTimeoutSeconds);
+        tip = Format(language_, StringId::TipDims, 100.0 - settings_.dimLevelPercent,
+                     settings_.idleTimeoutSeconds);
     }
     const int size = GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForSystem());
     tray_.Update(CreateStatusIcon(size, IsTaskbarLight(), active), tip);
@@ -458,7 +485,7 @@ void AppHost::ShowSettings() {
     if (!DialogControlsReady()) {
         log::Info(L"Common controls could not be initialized");
     }
-    const bool shown = settingsDialog_.Show(instance_, settings_, startup::IsEnabled(),
+    const bool shown = settingsDialog_.Show(instance_, settings_, startup::IsEnabled(), systemLanguage_,
                          SettingsDialog::Callbacks{
                              .apply = [this](const Settings& settings, bool runAtStartup) {
                                  return ApplyFromDialog(settings, runAtStartup);
@@ -478,6 +505,14 @@ void AppHost::ShowSettings() {
                                      SetTimer(hwnd_, kTimerTrim, kTrimDelayMs, nullptr);
                                      Sync();
                                  },
+                             .languagePreview =
+                                 [this](LanguagePreference preference) {
+                                     // Preview only: the preference is stored when the panel is applied.
+                                     language_ = ResolveLanguage(preference, systemLanguage_);
+                                     settingsDialog_.SetLanguage(language_);
+                                     aboutDialog_.SetLanguage(language_);
+                                     UpdateTray();
+                                 },
                          });
     if (!shown) {
         log::Info(L"Settings panel could not be opened ({})", GetLastError());
@@ -487,15 +522,13 @@ void AppHost::ShowSettings() {
 void AppHost::ShowAbout() {
     if (!DialogControlsReady()) {
         log::Info(L"Common controls could not be initialized for About");
-        MessageBoxW(hwnd_, L"Could not open About because Windows common controls are unavailable.", L"OLEDbar",
-                    MB_OK | MB_ICONERROR);
+        MessageBoxW(hwnd_, Text(language_, StringId::ErrorCommonControls), L"OLEDbar", MB_OK | MB_ICONERROR);
         return;
     }
-    if (!aboutDialog_.Show(instance_, hwnd_, updateChecker_.Running(), lastUpdateResult_,
+    if (!aboutDialog_.Show(instance_, hwnd_, updateChecker_.Running(), lastUpdateResult_, language_,
                            [this] { CheckForUpdates(); })) {
         log::Info(L"About dialog could not be opened ({})", GetLastError());
-        MessageBoxW(hwnd_, L"Could not open the About dialog. See the log for details.", L"OLEDbar",
-                    MB_OK | MB_ICONERROR);
+        MessageBoxW(hwnd_, Text(language_, StringId::ErrorAboutOpenFailed), L"OLEDbar", MB_OK | MB_ICONERROR);
     }
 }
 
@@ -545,18 +578,16 @@ bool AppHost::ApplyFromDialog(const Settings& dialogSettings, bool runAtStartup)
     // Claim the shortcut first, so a conflict keeps the dialog open and nothing is saved.
     if (!SetDesktopIconsHotkey(settings.toggleDesktopIconsHotkey)) {
         SetDesktopIconsHotkey(settings_.toggleDesktopIconsHotkey);
-        MessageBoxW(settingsDialog_.Hwnd(),
-                    std::format(L"{} is already used by another app. Choose a different shortcut.",
-                                Widen(FormatHotkey(settings.toggleDesktopIconsHotkey)))
-                        .c_str(),
-                    L"OLEDbar", MB_OK | MB_ICONWARNING);
+        const std::wstring text =
+            Format(language_, StringId::ErrorHotkeyInUse, Widen(FormatHotkey(settings.toggleDesktopIconsHotkey)));
+        MessageBoxW(settingsDialog_.Hwnd(), text.c_str(), L"OLEDbar", MB_OK | MB_ICONWARNING);
         return false;
     }
     if (!settingsStore_.Save(settings)) {
         log::Info(L"Saving settings failed ({})", GetLastError());
         SetDesktopIconsHotkey(settings_.toggleDesktopIconsHotkey);
-        MessageBoxW(settingsDialog_.Hwnd(), (L"Could not save " + settingsStore_.Path()).c_str(), L"OLEDbar",
-                    MB_OK | MB_ICONERROR);
+        const std::wstring text = Format(language_, StringId::ErrorSaveSettings, settingsStore_.Path());
+        MessageBoxW(settingsDialog_.Hwnd(), text.c_str(), L"OLEDbar", MB_OK | MB_ICONERROR);
         return false;
     }
     log::Info(L"Settings saved from the settings panel");
@@ -565,8 +596,8 @@ bool AppHost::ApplyFromDialog(const Settings& dialogSettings, bool runAtStartup)
     if (runAtStartup != startup::IsEnabled()) {
         if (!startup::SetEnabled(runAtStartup)) {
             log::Info(L"Changing run at startup failed ({})", GetLastError());
-            MessageBoxW(settingsDialog_.Hwnd(), L"Could not change the \"Start OLEDbar when I sign in\" setting.",
-                        L"OLEDbar", MB_OK | MB_ICONERROR);
+            MessageBoxW(settingsDialog_.Hwnd(), Text(language_, StringId::ErrorRunAtStartup), L"OLEDbar",
+                        MB_OK | MB_ICONERROR);
             return false;
         }
         log::Info(L"Run at startup: {}", runAtStartup);
@@ -1182,34 +1213,47 @@ void AppHost::ShowTrayMenu(POINT anchor) {
     AppendMenuW(menu.get(), MF_STRING | MF_GRAYED, 0, L"OLEDbar " OLEDBAR_VERSION_WSTRING);
     AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
     if (pause_ != PauseMode::None || !settings_.enabled) {
-        AppendMenuW(menu.get(), MF_STRING, kCmdResume, L"Resume");
+        AppendMenuW(menu.get(), MF_STRING, kCmdResume, Text(language_, StringId::TrayResume));
     } else {
         // Owned by `menu` once appended; destroyed with it.
         HMENU pauseMenu = CreatePopupMenu();
-        AppendMenuW(pauseMenu, MF_STRING, kCmdPause15, L"For 15 minutes");
-        AppendMenuW(pauseMenu, MF_STRING, kCmdPause60, L"For 1 hour");
-        AppendMenuW(pauseMenu, MF_STRING, kCmdPauseUntilResumed, L"Until I resume");
-        AppendMenuW(menu.get(), MF_POPUP, reinterpret_cast<UINT_PTR>(pauseMenu), L"Pause");
+        AppendMenuW(pauseMenu, MF_STRING, kCmdPause15, Text(language_, StringId::TrayPause15));
+        AppendMenuW(pauseMenu, MF_STRING, kCmdPause60, Text(language_, StringId::TrayPause60));
+        AppendMenuW(pauseMenu, MF_STRING, kCmdPauseUntilResumed, Text(language_, StringId::TrayPauseUntilResumed));
+        AppendMenuW(menu.get(), MF_POPUP, reinterpret_cast<UINT_PTR>(pauseMenu), Text(language_, StringId::TrayPause));
     }
     const bool canDim = std::any_of(taskbarStates_.begin(), taskbarStates_.end(),
                                     [](const TaskbarDimmingState& state) {
                                         return state.machine.State() != DimState::Suppressed;
                                     });
-    AppendMenuW(menu.get(), MF_STRING | (canDim ? MF_ENABLED : MF_GRAYED), kCmdDimNow, L"Dim now");
+    AppendMenuW(menu.get(), MF_STRING | (canDim ? MF_ENABLED : MF_GRAYED), kCmdDimNow,
+                Text(language_, StringId::TrayDimNow));
     AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
     // The shortcut is shown right-aligned after the tab.
-    std::wstring toggleText = L"Toggle &desktop icons";
+    std::wstring toggleText = Text(language_, StringId::TrayToggleIcons);
     if (registeredHotkey_.IsSet()) {
         toggleText += L"\t" + Widen(FormatHotkey(registeredHotkey_));
     }
     AppendMenuW(menu.get(), MF_STRING, kCmdToggleDesktopIcons, toggleText.c_str());
     AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu.get(), MF_STRING, kCmdSettings, L"&Settings...");
+
+    // Language submenu; the current choice carries a checkmark.
+    HMENU languageMenu = CreatePopupMenu();
+    const auto languageItem = [this, &languageMenu](UINT command, StringId id, LanguagePreference preference) {
+        const bool current = settings_.language == preference;
+        AppendMenuW(languageMenu, MF_STRING | (current ? MF_CHECKED : MF_UNCHECKED), command, Text(language_, id));
+    };
+    languageItem(kCmdLanguageSystem, StringId::LanguageSystem, LanguagePreference::System);
+    languageItem(kCmdLanguageEnglish, StringId::LanguageEnglish, LanguagePreference::English);
+    languageItem(kCmdLanguageChinese, StringId::LanguageChinese, LanguagePreference::SimplifiedChinese);
+    AppendMenuW(menu.get(), MF_POPUP, reinterpret_cast<UINT_PTR>(languageMenu), Text(language_, StringId::TrayLanguage));
+
+    AppendMenuW(menu.get(), MF_STRING, kCmdSettings, Text(language_, StringId::TraySettings));
     SetMenuDefaultItem(menu.get(), kCmdSettings, FALSE);
-    AppendMenuW(menu.get(), MF_STRING, kCmdOpenLog, L"Open log");
+    AppendMenuW(menu.get(), MF_STRING, kCmdOpenLog, Text(language_, StringId::TrayOpenLog));
     AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu.get(), MF_STRING, kCmdAbout, L"&About OLEDbar...");
-    AppendMenuW(menu.get(), MF_STRING, kCmdExit, L"Exit");
+    AppendMenuW(menu.get(), MF_STRING, kCmdAbout, Text(language_, StringId::TrayAbout));
+    AppendMenuW(menu.get(), MF_STRING, kCmdExit, Text(language_, StringId::TrayExit));
 
     // Required so the menu closes when the user clicks elsewhere.
     SetForegroundWindow(hwnd_);
@@ -1251,6 +1295,15 @@ void AppHost::ShowTrayMenu(POINT anchor) {
         break;
     case kCmdAbout:
         ShowAbout();
+        break;
+    case kCmdLanguageSystem:
+        SetLanguagePreference(LanguagePreference::System);
+        break;
+    case kCmdLanguageEnglish:
+        SetLanguagePreference(LanguagePreference::English);
+        break;
+    case kCmdLanguageChinese:
+        SetLanguagePreference(LanguagePreference::SimplifiedChinese);
         break;
     case kCmdExit:
         DestroyWindow(hwnd_);

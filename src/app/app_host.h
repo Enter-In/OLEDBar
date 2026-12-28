@@ -11,6 +11,7 @@
 #include "app/tray_icon.h"
 #include "core/clock.h"
 #include "core/dim_state_machine.h"
+#include "core/i18n.h"
 #include "core/settings.h"
 #include "platform/overlay_window.h"
 #include "platform/pointer_monitor.h"
@@ -68,6 +69,10 @@ private:
     // Tray Resume while `enabled` is false: saves enabled=true and applies it.
     void TurnDimmingOn();
     void UpdateTray();
+    // Recomputes the display language and re-texts the open dialogs.
+    void UpdateLanguage();
+    // Saves the language preference and applies it to the whole app.
+    void SetLanguagePreference(LanguagePreference preference);
     void OpenFile(const std::wstring& path);
     void ShowSettings();
     void ShowAbout();
@@ -108,6 +113,9 @@ private:
     TrayIcon tray_;
     SettingsStore settingsStore_;
     Settings settings_;
+    // The language the operating system uses, and the one the app shows.
+    Language systemLanguage_ = Language::English;
+    Language language_ = Language::English;
     Hotkey registeredHotkey_;
     SettingsDialog settingsDialog_;
     AboutDialog aboutDialog_;

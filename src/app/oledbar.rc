@@ -37,30 +37,30 @@ BEGIN
     END
 END
 
-IDD_SETTINGS DIALOGEX 0, 0, 300, 321
+IDD_SETTINGS DIALOGEX 0, 0, 300, 373
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
 EXSTYLE WS_EX_APPWINDOW
 CAPTION "OLEDbar Settings"
 FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
-    GROUPBOX        "Dimming", IDC_STATIC, 7, 8, 286, 102
-    LTEXT           "Dim &level:", IDC_STATIC, 15, 23, 80, 8
+    GROUPBOX        "Dimming", IDC_GROUP_DIMMING, 7, 8, 286, 102
+    LTEXT           "Dim &level:", IDC_LABEL_DIM_LEVEL, 15, 23, 80, 8
     CONTROL         "", IDC_DIM_SLIDER, TRACKBAR_CLASS, TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, 96, 19, 146, 15
     LTEXT           "", IDC_DIM_VALUE, 246, 23, 44, 8
-    LTEXT           "Dim &after idle (seconds):", IDC_STATIC, 15, 42, 210, 8
+    LTEXT           "Dim &after idle (seconds):", IDC_LABEL_IDLE, 15, 42, 210, 8
     EDITTEXT        IDC_IDLE_EDIT, 230, 40, 50, 12, ES_AUTOHSCROLL
     CONTROL         "", IDC_IDLE_SPIN, UPDOWN_CLASS, UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS, 280, 40, 10, 12
-    LTEXT           "Dim a&gain after using the taskbar (seconds):", IDC_STATIC, 15, 58, 210, 8
+    LTEXT           "Dim a&gain after using the taskbar (seconds):", IDC_LABEL_REDIM, 15, 58, 210, 8
     EDITTEXT        IDC_REDIM_EDIT, 230, 56, 50, 12, ES_AUTOHSCROLL
     CONTROL         "", IDC_REDIM_SPIN, UPDOWN_CLASS, UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS, 280, 56, 10, 12
-    LTEXT           "Fade to &dim (milliseconds):", IDC_STATIC, 15, 74, 210, 8
+    LTEXT           "Fade to &dim (milliseconds):", IDC_LABEL_FADE_OUT, 15, 74, 210, 8
     EDITTEXT        IDC_FADE_OUT_EDIT, 230, 72, 50, 12, ES_AUTOHSCROLL | ES_NUMBER
     CONTROL         "", IDC_FADE_OUT_SPIN, UPDOWN_CLASS, UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS, 280, 72, 10, 12
-    LTEXT           "Fade back to &bright (milliseconds):", IDC_STATIC, 15, 90, 210, 8
+    LTEXT           "Fade back to &bright (milliseconds):", IDC_LABEL_FADE_IN, 15, 90, 210, 8
     EDITTEXT        IDC_FADE_IN_EDIT, 230, 88, 50, 12, ES_AUTOHSCROLL | ES_NUMBER
     CONTROL         "", IDC_FADE_IN_SPIN, UPDOWN_CLASS, UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS, 280, 88, 10, 12
 
-    GROUPBOX        "Behavior", IDC_STATIC, 7, 116, 286, 112
+    GROUPBOX        "Behavior", IDC_GROUP_BEHAVIOR, 7, 116, 286, 112
     AUTOCHECKBOX    "Dim taskbars on &all displays", IDC_DIM_ALL_DISPLAYS, 15, 130, 270, 10
     AUTOCHECKBOX    "Wake when the taskbar gets keyboard &focus (Win+T)", IDC_WAKE_FOCUS, 15, 144, 270, 10
     AUTOCHECKBOX    "Stay bright while &Start, Search or Quick Settings is open", IDC_WAKE_SHELL, 15, 158, 270, 10
@@ -69,18 +69,23 @@ BEGIN
     AUTOCHECKBOX    "Start OLEDbar when I sign &in", IDC_RUN_AT_STARTUP, 15, 200, 270, 10
     AUTOCHECKBOX    "Detailed (debug) &logging", IDC_DEBUG_LOG, 15, 214, 270, 10
 
-    GROUPBOX        "Keyboard shortcut", IDC_STATIC, 7, 234, 286, 46
-    LTEXT           "Toggle desktop ic&ons:", IDC_STATIC, 15, 250, 80, 8
+    GROUPBOX        "Keyboard shortcut", IDC_GROUP_HOTKEY, 7, 234, 286, 46
+    LTEXT           "Toggle desktop ic&ons:", IDC_LABEL_TOGGLE_ICONS, 15, 250, 80, 8
     CONTROL         "", IDC_DESKTOP_ICONS_HOTKEY, HOTKEY_CLASS, WS_BORDER | WS_TABSTOP, 96, 248, 140, 12
     PUSHBUTTON      "&Clear", IDC_DESKTOP_ICONS_CLEAR, 240, 247, 45, 14
-    LTEXT           "Off unless set. Click the box and press keys, for example Ctrl+Alt+D.", IDC_STATIC, 15, 265, 270, 8
+    LTEXT           "Off unless set. Click the box and press keys, for example Ctrl+Alt+D.", IDC_LABEL_HOTKEY_HINT, 15, 265, 270, 8
 
-    CONTROL         "", IDC_SETTINGS_ABOUT, WC_LINK, WS_TABSTOP, 7, 286, 280, 12
-    PUSHBUTTON      "&Restore defaults", IDC_DEFAULTS, 7, 300, 66, 14
-    PUSHBUTTON      "Settings fil&e...", IDC_OPEN_FILE, 77, 300, 62, 14
-    DEFPUSHBUTTON   "OK", IDOK, 147, 300, 46, 14
-    PUSHBUTTON      "Cancel", IDCANCEL, 197, 300, 46, 14
-    PUSHBUTTON      "A&pply", IDC_APPLY, 247, 300, 46, 14
+    GROUPBOX        "Language", IDC_GROUP_LANGUAGE, 7, 286, 286, 46
+    AUTORADIOBUTTON "System default", IDC_LANGUAGE_SYSTEM, 15, 302, 95, 10, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "English", IDC_LANGUAGE_ENGLISH, 115, 302, 55, 10
+    AUTORADIOBUTTON "Simplified Chinese", IDC_LANGUAGE_CHINESE, 175, 302, 100, 10
+
+    CONTROL         "", IDC_SETTINGS_ABOUT, WC_LINK, WS_TABSTOP, 7, 338, 280, 12
+    PUSHBUTTON      "&Restore defaults", IDC_DEFAULTS, 7, 352, 66, 14
+    PUSHBUTTON      "Settings fil&e...", IDC_OPEN_FILE, 77, 352, 62, 14
+    DEFPUSHBUTTON   "OK", IDOK, 147, 352, 46, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 197, 352, 46, 14
+    PUSHBUTTON      "A&pply", IDC_APPLY, 247, 352, 46, 14
 END
 
 IDD_ABOUT DIALOGEX 0, 0, 300, 154
@@ -91,11 +96,11 @@ FONT 9, "Segoe UI", 400, 0, 0x1
 BEGIN
     ICON            IDI_APP, IDC_STATIC, 12, 10, 20, 20
     LTEXT           "", IDC_ABOUT_VERSION, 45, 10, 240, 11
-    LTEXT           "Dims the Windows 11 taskbar to help reduce OLED burn-in.", IDC_STATIC, 45, 25, 240, 18
-    LTEXT           "MIT License - OLEDbar contributors", IDC_STATIC, 12, 48, 270, 10
+    LTEXT           "Dims the Windows 11 taskbar to help reduce OLED burn-in.", IDC_ABOUT_DESCRIPTION, 45, 25, 240, 18
+    LTEXT           "MIT License - OLEDbar contributors", IDC_ABOUT_LICENSE, 12, 48, 270, 10
     CONTROL         "<a id=""website"">Website</a>    <a id=""github"">GitHub</a>    <a id=""releases"">Releases</a>", IDC_ABOUT_LINKS, WC_LINK, WS_TABSTOP, 12, 61, 275, 12
 
-    GROUPBOX        "Updates", IDC_STATIC, 7, 77, 286, 53
+    GROUPBOX        "Updates", IDC_GROUP_UPDATES, 7, 77, 286, 53
     LTEXT           "", IDC_UPDATE_STATUS, 15, 87, 270, 18
     PUSHBUTTON      "Check for &updates", IDC_CHECK_UPDATES, 15, 109, 95, 14
     PUSHBUTTON      "&Download...", IDC_OPEN_RELEASE, 115, 109, 72, 14

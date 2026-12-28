@@ -6,6 +6,7 @@
 
 #include "core/dim_state_machine.h"
 #include "core/hotkey.h"
+#include "core/i18n.h"
 
 namespace dimmer {
 
@@ -24,6 +25,7 @@ struct Settings {
     bool excludeFromCapture = true;
     bool debugLogging = false;  // JSON: "logLevel": "info" | "debug"
     Hotkey toggleDesktopIconsHotkey;  // Off by default; JSON: "Ctrl+Alt+D" or "".
+    LanguagePreference language = LanguagePreference::System;  // JSON: "system" | "en" | "zh-Hans".
 
     bool operator==(const Settings&) const = default;
 };

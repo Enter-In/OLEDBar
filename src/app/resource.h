@@ -36,3 +36,23 @@
 #define IDC_CHECK_UPDATES 1027
 #define IDC_OPEN_RELEASE 1028
 #define IDC_DIM_ALL_DISPLAYS 1029
+
+// Every control that shows text needs its own id so the dialog can be
+// re-texted at runtime when the display language changes.
+#define IDC_GROUP_DIMMING 1030
+#define IDC_LABEL_DIM_LEVEL 1031
+#define IDC_LABEL_IDLE 1032
+#define IDC_LABEL_REDIM 1033
+#define IDC_LABEL_FADE_OUT 1034
+#define IDC_LABEL_FADE_IN 1035
+#define IDC_GROUP_BEHAVIOR 1036
+#define IDC_GROUP_HOTKEY 1037
+#define IDC_GROUP_LANGUAGE 1038
+#define IDC_LABEL_TOGGLE_ICONS 1039
+#define IDC_LABEL_HOTKEY_HINT 1040
+#define IDC_LANGUAGE_SYSTEM 1041
+#define IDC_LANGUAGE_ENGLISH 1042
+#define IDC_LANGUAGE_CHINESE 1043
+#define IDC_ABOUT_DESCRIPTION 1044
+#define IDC_ABOUT_LICENSE 1045
+#define IDC_GROUP_UPDATES 1046
