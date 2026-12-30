@@ -1230,8 +1230,7 @@ void AppHost::ShowTrayMenu(POINT anchor) {
     if (!menu) {
         return;
     }
-    AppendMenuW(menu.get(), MF_STRING | MF_GRAYED, 0, L"OLEDbar " OLEDBAR_VERSION_WSTRING);
-    AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
+    // No version header: the version remains visible in About and the settings panel.
     if (pause_ != PauseMode::None || !settings_.enabled) {
         AppendMenuW(menu.get(), MF_STRING, kCmdResume, Text(language_, StringId::TrayResume));
     } else {
