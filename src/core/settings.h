@@ -24,6 +24,7 @@ struct Settings {
     bool hideInFullscreen = true;
     bool excludeFromCapture = true;
     bool debugLogging = false;  // JSON: "logLevel": "info" | "debug"
+    bool showStartupNotification = true;  // JSON: "showStartupNotification"
     Hotkey toggleDesktopIconsHotkey;  // Off by default; JSON: "Ctrl+Alt+D" or "".
     LanguagePreference language = LanguagePreference::System;  // JSON: "system" | "en" | "zh-Hans".
 

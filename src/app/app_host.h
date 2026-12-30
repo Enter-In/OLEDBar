@@ -33,7 +33,7 @@ public:
     AppHost(const AppHost&) = delete;
     AppHost& operator=(const AppHost&) = delete;
 
-    int Run(HINSTANCE instance);
+    int Run(HINSTANCE instance, bool openSettingsOnStart = false);
 
 private:
     enum class PauseMode { None, Timed, UntilResumed };
@@ -136,6 +136,8 @@ private:
     bool appBarRegistered_ = false;
     bool pointerTimerArmed_ = false;
     bool animationTimerArmed_ = false;
+    // Set when the app was started by an oledbar:// activation; the settings panel opens then.
+    bool openSettingsOnStart_ = false;
     UINT guardIntervalMs_ = 0;
     bool locked_ = false;
     bool displayOff_ = false;

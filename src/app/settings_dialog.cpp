@@ -97,6 +97,64 @@ Hotkey GetHotkeyControl(HWND dialog, int id) {
     return hotkey;
 }
 
+// The hotkey control paints its own "no shortcut" placeholder in the system
+// language, which would leak Chinese into an English interface. A subclass
+// repaints that placeholder in the language the user picked. The shortcut
+// itself keeps working exactly as before; only the empty-state text differs.
+constexpr UINT_PTR kHotkeySubclassId = 1;
+
+void PaintHotkeyPlaceholder(HWND control, Language language) {
+    RECT client{};
+    if (!GetClientRect(control, &client)) {
+        return;
+    }
+    HDC dc = GetDC(control);
+    if (!dc) {
+        return;
+    }
+    const HBRUSH brush = reinterpret_cast<HBRUSH>(GetStockObject(WHITE_BRUSH));
+    FillRect(dc, &client, brush);
+    const HFONT font = reinterpret_cast<HFONT>(SendMessageW(control, WM_GETFONT, 0, 0));
+    HGDIOBJ previous = SelectObject(dc, font);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
+    const std::wstring placeholder = Text(language, StringId::HotkeyNone);
+    DrawTextW(dc, placeholder.c_str(), -1, &client, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, previous);
+    ReleaseDC(control, dc);
+}
+
+LRESULT CALLBACK HotkeySubclassProc(HWND control, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR /*id*/,
+                                    DWORD_PTR data) {
+    if (message == WM_PAINT) {
+        const LRESULT result = DefSubclassProc(control, message, wparam, lparam);
+        // A non-zero value means either a shortcut or a modifier that is being
+        // pressed right now; the control draws those itself.
+        const bool hasShortcut = SendMessageW(control, HKM_GETHOTKEY, 0, 0) != 0;
+        if (!hasShortcut) {
+            PaintHotkeyPlaceholder(control, static_cast<Language>(data));
+        }
+        return result;
+    }
+    return DefSubclassProc(control, message, wparam, lparam);
+}
+
+// Installs the subclass and tells it which language to paint the placeholder in.
+void UpdateHotkeyPlaceholder(HWND dialog, int id, Language language) {
+    const HWND control = GetDlgItem(dialog, id);
+    if (!control) {
+        return;
+    }
+    if (!GetHotkeyControl(dialog, id).IsSet()) {
+        // The text is not what the control draws, but it keeps the placeholder
+        // readable for anything that inspects the control.
+        SetDlgItemTextW(dialog, id, Text(language, StringId::HotkeyNone));
+    }
+    RemoveWindowSubclass(control, &HotkeySubclassProc, kHotkeySubclassId);
+    SetWindowSubclass(control, &HotkeySubclassProc, kHotkeySubclassId, static_cast<DWORD_PTR>(language));
+    InvalidateRect(control, nullptr, FALSE);
+}
+
 }  // namespace
 
 bool SettingsDialog::Show(HINSTANCE instance, const Settings& settings, bool runAtStartup, Language systemLanguage,
@@ -208,6 +266,7 @@ INT_PTR SettingsDialog::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam
             return TRUE;
         case IDC_DESKTOP_ICONS_CLEAR:
             SetHotkeyControl(hwnd_, IDC_DESKTOP_ICONS_HOTKEY, Hotkey{});
+            UpdateHotkeyPlaceholder(hwnd_, IDC_DESKTOP_ICONS_HOTKEY, language_);
             SetFocus(GetDlgItem(hwnd_, IDC_DESKTOP_ICONS_HOTKEY));
             return TRUE;
         case IDC_OPEN_FILE:
@@ -286,12 +345,14 @@ void SettingsDialog::ApplyText() {
     set(IDC_HIDE_FULLSCREEN, StringId::CheckHideFullscreen);
     set(IDC_EXCLUDE_CAPTURE, StringId::CheckExcludeCapture);
     set(IDC_RUN_AT_STARTUP, StringId::CheckRunAtStartup);
+    set(IDC_STARTUP_NOTIFICATION, StringId::CheckStartupNotification);
     set(IDC_DEBUG_LOG, StringId::CheckDebugLog);
 
     set(IDC_GROUP_HOTKEY, StringId::GroupHotkey);
     set(IDC_LABEL_TOGGLE_ICONS, StringId::LabelToggleIcons);
     set(IDC_LABEL_HOTKEY_HINT, StringId::LabelHotkeyHint);
     set(IDC_DESKTOP_ICONS_CLEAR, StringId::ButtonClear);
+    UpdateHotkeyPlaceholder(hwnd_, IDC_DESKTOP_ICONS_HOTKEY, language_);
 
     set(IDC_GROUP_LANGUAGE, StringId::GroupLanguage);
     set(IDC_LANGUAGE_SYSTEM, StringId::LanguageSystem);
@@ -324,6 +385,7 @@ void SettingsDialog::Load(const Settings& settings, bool runAtStartup) {
     SetCheck(hwnd_, IDC_HIDE_FULLSCREEN, settings.hideInFullscreen);
     SetCheck(hwnd_, IDC_EXCLUDE_CAPTURE, settings.excludeFromCapture);
     SetCheck(hwnd_, IDC_RUN_AT_STARTUP, runAtStartup);
+    SetCheck(hwnd_, IDC_STARTUP_NOTIFICATION, settings.showStartupNotification);
     SetCheck(hwnd_, IDC_DEBUG_LOG, settings.debugLogging);
     SetHotkeyControl(hwnd_, IDC_DESKTOP_ICONS_HOTKEY, settings.toggleDesktopIconsHotkey);
     SelectLanguage(settings.language);
@@ -361,6 +423,7 @@ bool SettingsDialog::Read(Settings& settings, bool& runAtStartup) {
     settings.dimAllDisplays = GetCheck(hwnd_, IDC_DIM_ALL_DISPLAYS);
     settings.hideInFullscreen = GetCheck(hwnd_, IDC_HIDE_FULLSCREEN);
     settings.excludeFromCapture = GetCheck(hwnd_, IDC_EXCLUDE_CAPTURE);
+    settings.showStartupNotification = GetCheck(hwnd_, IDC_STARTUP_NOTIFICATION);
     settings.debugLogging = GetCheck(hwnd_, IDC_DEBUG_LOG);
     settings.toggleDesktopIconsHotkey = hotkey;
     settings.language = SelectedLanguage();

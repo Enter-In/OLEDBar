@@ -128,6 +128,26 @@ TEST(SettingsTest, ToggleDesktopIconsHotkey) {
     }
 }
 
+TEST(SettingsTest, StartupNotificationDefaultsOnAndCanBeDisabled) {
+    EXPECT_TRUE(Settings{}.showStartupNotification);
+
+    const auto parsed = ParseSettings(R"({ "showStartupNotification": false })");
+    ASSERT_TRUE(parsed.valid);
+    EXPECT_TRUE(parsed.warnings.empty());
+    EXPECT_FALSE(parsed.settings.showStartupNotification);
+
+    Settings settings;
+    settings.showStartupNotification = false;
+    const auto roundTrip = ParseSettings(SerializeSettings(settings));
+    EXPECT_TRUE(roundTrip.warnings.empty());
+    EXPECT_EQ(roundTrip.settings, settings);
+
+    const auto invalid = ParseSettings(R"({ "showStartupNotification": "yes" })");
+    EXPECT_TRUE(invalid.valid);
+    EXPECT_EQ(invalid.warnings.size(), 1u);
+    EXPECT_TRUE(invalid.settings.showStartupNotification);
+}
+
 TEST(SettingsTest, ToPolicyConvertsUnits) {
     Settings s;
     s.idleTimeoutSeconds = 12.5;

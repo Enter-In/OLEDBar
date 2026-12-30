@@ -36,6 +36,8 @@ TEST(I18nTest, TranslationsDifferForUserFacingText) {
               std::wstring(Text(Language::SimplifiedChinese, StringId::TraySettings)));
     EXPECT_NE(std::wstring(Text(Language::English, StringId::GroupLanguage)),
               std::wstring(Text(Language::SimplifiedChinese, StringId::GroupLanguage)));
+    EXPECT_NE(std::wstring(Text(Language::English, StringId::HotkeyNone)),
+              std::wstring(Text(Language::SimplifiedChinese, StringId::HotkeyNone)));
 }
 
 TEST(I18nTest, ResolveLanguageFollowsThePreference) {

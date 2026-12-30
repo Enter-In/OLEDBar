@@ -20,6 +20,7 @@
 #include "platform/locale.h"
 #include "platform/log.h"
 #include "platform/startup.h"
+#include "platform/toast.h"
 #include "platform/win_util.h"
 #include "version.h"
 
@@ -151,8 +152,9 @@ ULONGLONG UtcNowTicks() {
 
 }  // namespace
 
-int AppHost::Run(HINSTANCE instance) {
+int AppHost::Run(HINSTANCE instance, bool openSettingsOnStart) {
     instance_ = instance;
+    openSettingsOnStart_ = openSettingsOnStart;
     if (!Initialize()) {
         log::Info(L"Initialization failed");
         if (hwnd_) {
@@ -160,6 +162,11 @@ int AppHost::Run(HINSTANCE instance) {
         }
         Shutdown();
         return 1;
+    }
+
+    // A clicked notification starts the app through oledbar:// and lands here.
+    if (openSettingsOnStart_) {
+        ShowSettings();
     }
 
     // Also wakes for settings changes and a user-initiated update check.
@@ -286,9 +293,22 @@ bool AppHost::Initialize() {
     OnForeground(GetForegroundWindow());
     Sync();
     SetTimer(hwnd_, kTimerTrim, kTrimDelayMs, nullptr);
-    tray_.Notify(Text(language_, StringId::NotifyRunningTitle),
-                 Format(language_, StringId::NotifyRunningBody, settings_.idleTimeoutSeconds),
-                 false);
+
+    // The notification identity and the protocol handler let a notification in the
+    // notification center open this app's settings panel again.
+    toast::EnsureRegistered();
+
+    if (!openSettingsOnStart_ && settings_.showStartupNotification) {
+        const bool sent =
+            toast::Show(Text(language_, StringId::NotifyRunningTitle),
+                        Format(language_, StringId::NotifyRunningToastBody, settings_.idleTimeoutSeconds),
+                        toast::kSettingsUri, Text(language_, StringId::NotifyOpenSettings));
+        if (!sent) {
+            // The notification center refused the toast; fall back to the tray balloon.
+            tray_.Notify(Text(language_, StringId::NotifyRunningTitle),
+                         Format(language_, StringId::NotifyRunningBody, settings_.idleTimeoutSeconds), false);
+        }
+    }
     return true;
 }
 
@@ -371,13 +391,13 @@ void AppHost::ApplySettings(const Settings& settings) {
     }
     log::Info(L"Settings applied: enabled={} idle={}s redim={}s dim={}% fadeToDim={}ms fadeToWake={}ms "
               L"taskbarFocus={} shellUi={} dimAllDisplays={} hideInFullscreen={} excludeFromCapture={} logLevel={} "
-              L"desktopIconsHotkey=\"{}\" language={}",
+              L"desktopIconsHotkey=\"{}\" language={} startupNotification={}",
               settings_.enabled, settings_.idleTimeoutSeconds, settings_.redimDelaySeconds,
               settings_.dimLevelPercent, settings_.fadeToDimMs, settings_.fadeToWakeMs,
               settings_.wakeOnTaskbarFocus, settings_.wakeOnShellUi, settings_.dimAllDisplays, settings_.hideInFullscreen,
               settings_.excludeFromCapture, settings_.debugLogging ? L"debug" : L"info",
               Widen(FormatHotkey(settings_.toggleDesktopIconsHotkey)),
-              Widen(LanguagePreferenceKey(settings_.language)));
+              Widen(LanguagePreferenceKey(settings_.language)), settings_.showStartupNotification);
     Sync();
 }
 
@@ -1249,7 +1269,8 @@ void AppHost::ShowTrayMenu(POINT anchor) {
     AppendMenuW(menu.get(), MF_POPUP, reinterpret_cast<UINT_PTR>(languageMenu), Text(language_, StringId::TrayLanguage));
 
     AppendMenuW(menu.get(), MF_STRING, kCmdSettings, Text(language_, StringId::TraySettings));
-    SetMenuDefaultItem(menu.get(), kCmdSettings, FALSE);
+    // No default item: Windows renders the default entry in bold, which would make the
+    // font weight of this one item differ from all the others.
     AppendMenuW(menu.get(), MF_STRING, kCmdOpenLog, Text(language_, StringId::TrayOpenLog));
     AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu.get(), MF_STRING, kCmdAbout, Text(language_, StringId::TrayAbout));

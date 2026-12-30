@@ -39,12 +39,14 @@ enum class StringId {
     GroupLanguage,
     LabelToggleIcons,
     LabelHotkeyHint,
+    HotkeyNone,
     CheckDimAllDisplays,
     CheckWakeFocus,
     CheckWakeShell,
     CheckHideFullscreen,
     CheckExcludeCapture,
     CheckRunAtStartup,
+    CheckStartupNotification,
     CheckDebugLog,
     LanguageSystem,
     LanguageEnglish,
@@ -118,6 +120,8 @@ enum class StringId {
     // Balloon notifications.
     NotifyRunningTitle,
     NotifyRunningBody,  // {0}
+    NotifyRunningToastBody,  // {0}
+    NotifyOpenSettings,
     NotifySettingsTitle,
     NotifySettingsInvalidDefaults,
     NotifySettingsInvalidKeep,

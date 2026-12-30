@@ -76,8 +76,10 @@ add_library(oledbar_platform STATIC
     src/platform/shell_event_monitor.h
     src/platform/shell_event_monitor.cpp
     src/platform/startup.h
-    src/platform/startup.cpp)
-target_link_libraries(oledbar_platform PUBLIC oledbar_core WIL::WIL user32 shell32 winhttp)
+    src/platform/startup.cpp
+    src/platform/toast.h
+    src/platform/toast.cpp)
+target_link_libraries(oledbar_platform PUBLIC oledbar_core WIL::WIL user32 shell32 winhttp runtimeobject)
 oledbar_configure_target(oledbar_platform)
 
 add_executable(oledbar WIN32
@@ -121,7 +123,8 @@ if(OLEDBAR_BUILD_TESTS)
 
     add_executable(platform_tests
         tests/platform_tests/http_client_test.cpp
-        tests/platform_tests/update_checker_test.cpp)
+        tests/platform_tests/update_checker_test.cpp
+        tests/platform_tests/toast_test.cpp)
     target_link_libraries(platform_tests PRIVATE oledbar_platform GTest::gtest GTest::gtest_main delayimp)
     target_link_options(platform_tests PRIVATE /DELAYLOAD:winhttp.dll)
     oledbar_configure_target(platform_tests)

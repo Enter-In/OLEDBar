@@ -4,6 +4,7 @@
 
 #include "app/app_host.h"
 #include "platform/log.h"
+#include "platform/toast.h"
 #include "version.h"
 
 namespace {
@@ -12,7 +13,10 @@ constexpr wchar_t kSingleInstanceMutex[] = L"Local\\OLEDbar-2f6b8c1e-5a7d-4c39-9
 
 }  // namespace
 
-int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ PWSTR, _In_ int) {
+int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ PWSTR commandLine, _In_ int) {
+    // A clicked notification starts the app through the oledbar:// protocol.
+    const bool protocolLaunch = dimmer::toast::IsProtocolActivation(commandLine);
+
     wil::unique_handle mutex(CreateMutexW(nullptr, FALSE, kSingleInstanceMutex));
     if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) {
         // Already running: ask that instance to open its settings panel.
@@ -28,7 +32,7 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE, _In_ PWSTR, _In
     int exitCode = 0;
     {
         dimmer::AppHost app;
-        exitCode = app.Run(instance);
+        exitCode = app.Run(instance, protocolLaunch);
     }
     dimmer::log::Shutdown();
     return exitCode;

@@ -45,11 +45,12 @@ Releases are signed with Microsoft Artifact Signing. Windows SmartScreen may sti
 
 Left-click the OLEDbar tray icon to open the settings panel. The icon may be hidden behind the **^** arrow.
 
-![OLEDbar Settings with dimming controls, the checked Dim taskbars on all displays option, and a keyboard shortcut for desktop icons](docs/Screenshot-OLEDbar-settings.png)
+![OLEDbar Settings with dimming controls, the checked Show a notification when OLEDbar starts option, the Language group, and a keyboard shortcut for desktop icons](docs/Screenshot-OLEDbar-settings.png)
 
 Adjust the dim level with a live preview, change delays and fade durations, or choose behavior options. You can also start OLEDbar when you sign in and set a keyboard shortcut to toggle desktop icons (off by default; for example, Ctrl+Alt+D).
-
 Press **OK** or **Apply** to save; **Restore defaults** resets the controls. For advanced configuration, see [Settings file](#settings-file).
+
+The **Show a notification when OLEDbar starts** checkbox turns the startup notification on or off; it is on by default.
 
 ## Language
 
@@ -57,7 +58,7 @@ OLEDbar speaks English and Simplified Chinese. The **Language** group in the set
 
 Picking a language re-texts the open panel immediately, so you can see it before you commit. Press **OK** or **Apply** to keep it; **Cancel** puts the previous language back. The same choice is in the tray menu under **Language**, where it applies and is saved right away.
 
-The language covers the settings panel, the About window, the tray menu and tooltip, balloon notifications and error messages. Logs stay in English so they are easy to search.
+The language covers the settings panel, the About window, the tray menu and tooltip, notifications and error messages. Logs stay in English so they are easy to search.
 
 ## Version and updates
 
@@ -141,7 +142,7 @@ Use the `x64-release` presets for a smaller, optimized build.
 
 Or press **F5** in VS Code to run it under the debugger. For everyday use, build the release preset (`cmake --preset x64-release; cmake --build --preset x64-release`) and run `out\build\x64-release\OLEDbar.exe`. It's a single ~715 KB EXE, and you can copy it anywhere.
 
-Whenever OLEDbar starts, a notification tells you it is running and where to find its tray icon, even if you already have saved settings. Windows notification settings or Do not disturb may hide it.
+Whenever OLEDbar starts, it posts a notification to the Windows notification center: it carries the OLEDbar icon, says that the app is running, and has an **Open settings** button. Clicking the notification (or the button) opens the settings panel of the running copy. Turn it off with **Show a notification when OLEDbar starts** in the settings panel. Windows notification settings or Do not disturb may hide it.
 
 - Run it from a **normal (non-admin)** terminal. An elevated copy can't be stopped or rebuilt from a normal terminal.
 - Only one copy runs at a time; launching it again opens the settings panel of the running copy. **Exit** it from the tray menu before rebuilding, otherwise linking `OLEDbar.exe` fails.
@@ -179,6 +180,7 @@ The same settings are stored in `%LOCALAPPDATA%\OLEDbar\settings.json` (the pane
 | `logLevel` | `"info"` | `"debug"` also logs every foreground-window change and hover, for troubleshooting |
 | `toggleDesktopIconsHotkey` | `""` | Global shortcut that shows/hides desktop icons, e.g. `"Ctrl+Alt+D"`. Needs Ctrl or Alt; `""` turns it off. Works even while dimming is paused or disabled |
 | `language` | `"system"` | Interface language: `"system"` follows Windows, `"en"` is English, `"zh-Hans"` is Simplified Chinese. See [Language](#language) |
+| `showStartupNotification` | `true` | `false` stops the startup notification in the Windows notification center |
 
 If the shortcut is already taken by another app, OLEDbar tells you and leaves it unassigned; pick a different one.
 

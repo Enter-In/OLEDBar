@@ -17,7 +17,7 @@ constexpr const char* kKnownKeys[] = {
     "version",           "enabled",           "idleTimeoutSeconds", "redimDelaySeconds",
     "dimLevelPercent",   "fadeToDimMs",       "fadeToWakeMs",       "wakeOnTaskbarFocus",
     "wakeOnShellUi",     "dimAllDisplays",    "hideInFullscreen",   "excludeFromCapture", "logLevel",
-    "toggleDesktopIconsHotkey", "language",
+    "toggleDesktopIconsHotkey", "language",     "showStartupNotification",
 };
 
 class Reader {
@@ -143,6 +143,7 @@ SettingsParseResult ParseSettings(std::string_view text) {
     read.Bool("hideInFullscreen", s.hideInFullscreen);
     read.Bool("excludeFromCapture", s.excludeFromCapture);
     read.LogLevel("logLevel", s.debugLogging);
+    read.Bool("showStartupNotification", s.showStartupNotification);
     read.HotkeyValue("toggleDesktopIconsHotkey", s.toggleDesktopIconsHotkey);
     read.LanguageValue("language", s.language);
 
@@ -177,6 +178,7 @@ std::string SerializeSettings(const Settings& s) {
     json["hideInFullscreen"] = s.hideInFullscreen;
     json["excludeFromCapture"] = s.excludeFromCapture;
     json["logLevel"] = s.debugLogging ? "debug" : "info";
+    json["showStartupNotification"] = s.showStartupNotification;
     json["toggleDesktopIconsHotkey"] = FormatHotkey(s.toggleDesktopIconsHotkey);
     json["language"] = LanguagePreferenceKey(s.language);
     return json.dump(2) + "\n";

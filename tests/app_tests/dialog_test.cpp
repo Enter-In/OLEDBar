@@ -9,6 +9,7 @@
 #include "app/about_dialog.h"
 #include "app/resource.h"
 #include "app/settings_dialog.h"
+#include "core/hotkey.h"
 #include "core/i18n.h"
 #include "version.h"
 
@@ -255,6 +256,38 @@ TEST_F(DialogTest, DimValueLabelFollowsTheLanguage) {
     EXPECT_EQ(Text(settings, IDC_DIM_VALUE), std::wstring(L"70% darker"));
     dialog.SetLanguage(Language::SimplifiedChinese);
     EXPECT_EQ(Text(settings, IDC_DIM_VALUE), std::wstring(L"变暗 70%"));
+    dialog.Close();
+}
+
+TEST_F(DialogTest, TheShortcutBoxPlaceholderFollowsTheLanguage) {
+    SettingsDialog dialog;
+    ASSERT_TRUE(dialog.Show(GetModuleHandleW(nullptr), Settings{}, false, Language::English,
+                            SettingsDialog::Callbacks{}));
+    const HWND settings = dialog.Hwnd();
+    // The hotkey control draws its own placeholder in the system language, so the
+    // panel replaces it with the word for the language the user picked.
+    EXPECT_EQ(Text(settings, IDC_DESKTOP_ICONS_HOTKEY), std::wstring(L"None"));
+
+    SendMessageW(GetDlgItem(settings, IDC_LANGUAGE_CHINESE), BM_CLICK, 0, 0);
+    EXPECT_EQ(Text(settings, IDC_DESKTOP_ICONS_HOTKEY), std::wstring(L"无"));
+
+    dialog.SetLanguage(Language::English);
+    EXPECT_EQ(Text(settings, IDC_DESKTOP_ICONS_HOTKEY), std::wstring(L"None"));
+    dialog.Close();
+}
+
+TEST_F(DialogTest, TheShortcutBoxKeepsItsOwnTextWhenAShortcutIsSet) {
+    Settings settings;
+    settings.toggleDesktopIconsHotkey = dimmer::Hotkey{.modifiers = dimmer::Hotkey::kCtrl | dimmer::Hotkey::kAlt,
+                                                       .key = 'D'};
+    SettingsDialog dialog;
+    ASSERT_TRUE(dialog.Show(GetModuleHandleW(nullptr), settings, false, Language::English,
+                            SettingsDialog::Callbacks{}));
+    const HWND settingsWindow = dialog.Hwnd();
+    // A real shortcut replaces the placeholder; the control draws it itself.
+    EXPECT_NE(Text(settingsWindow, IDC_DESKTOP_ICONS_HOTKEY), std::wstring(L"None"));
+    EXPECT_EQ(SendDlgItemMessageW(settingsWindow, IDC_DESKTOP_ICONS_HOTKEY, HKM_GETHOTKEY, 0, 0) & 0xFF,
+              static_cast<WORD>('D'));
     dialog.Close();
 }
 
